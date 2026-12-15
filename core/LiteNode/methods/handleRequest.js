@@ -15,6 +15,8 @@ export async function handleRequest(
 		extendResponse(nativeRes, viewsDir)
 
 		await applyMiddleware(middlewareStack, nativeReq, nativeRes)
+		// A middleware that responded (403, redirect...) ends the request: the route must not run
+		if (nativeRes.headersSent || nativeRes.writableEnded) return
 
 		const { method, url } = nativeReq
 		const queryDelimiter = url.indexOf("?")
