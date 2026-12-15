@@ -253,13 +253,16 @@ export class LiteNode {
         return createSignedCookies(secret)
     }
 
-    async startServer(port = 5000) {
-        try {
-            // Check for updates before starting the server
-            await checkForUpdate()
-        } catch (err) {
-            console.error("Error checking for updates:", err)
-        }
+    /**
+     * Starts the HTTP server.
+     * @param {number} [port=5000] Port to listen on (the PORT environment variable takes precedence)
+     * @param {string} [host] Address to listen on, e.g. "127.0.0.1" to accept only local
+     *   connections. Omitted: every interface, as before.
+     * @returns {http.Server} The server, returned at once; it is listening when its "listening" event fires
+     */
+    startServer(port = 5000, host) {
+        // Check for updates in the background: the server does not wait for the network
+        checkForUpdate().catch((err) => console.error("Error checking for updates:", err))
 
         if (this.#staticAssetLoader) {
             // Serve static assets if the static asset loader is initialized
@@ -269,10 +272,16 @@ export class LiteNode {
         // Read environment PORT variable if available
         const envPort = getEnv("PORT", port)
 
-        http.createServer((req, res) => {
+        const server = http.createServer((req, res) => {
             this.#handleRequest(req, res)
-        }).listen(envPort, () => {
-            console.log(`App @ http://localhost:${envPort}`)
         })
+        const onListening = () => {
+            const { port: actualPort } = server.address()
+            const shown = !host || host === "0.0.0.0" || host === "::" ? "localhost" : host.includes(":") ? `[${host}]` : host
+            console.log(`App @ http://${shown}:${actualPort}`)
+        }
+        if (host) server.listen(envPort, host, onListening)
+        else server.listen(envPort, onListening)
+        return server
     }
 }

@@ -630,10 +630,14 @@ declare module "litenode" {
         }
 
         /**
-         * Starts the LiteNode server on the specified port.
+         * Starts the LiteNode server on the specified port and, optionally, host.
          *
          * @param port - The port number on which to start the server. Defaults to 5000 if not specified.
-         * @returns The HTTP server instance.
+         *   The PORT environment variable, when set, takes precedence.
+         * @param host - The address to listen on. Omit it to listen on every network interface.
+         *   Use "127.0.0.1" (or "::1") to accept connections from this machine only.
+         * @returns The HTTP server instance, returned immediately. It is listening once its
+         *   "listening" event has fired.
          * @example
          * app.startServer();
          * // Outputs: App @ http://localhost:5000
@@ -641,9 +645,12 @@ declare module "litenode" {
          * app.startServer(3000);
          * // Outputs: App @ http://localhost:3000
          *
+         * app.startServer(3000, "127.0.0.1");
+         * // Outputs: App @ http://127.0.0.1:3000 (reachable from this machine only)
+         *
          * @see {@link https://litenode.pages.dev/docs/starting-the-server|StartServer Documentation}
          */
-        startServer(port?: number): Server
+        startServer(port?: number, host?: string): Server
     }
 
     export { LiteNode }
