@@ -1,0 +1,10 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Development only: never shipped to users (git or npm)
+tests/
+
+# Environment variables
+.env
+.env.*
