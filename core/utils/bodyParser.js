@@ -25,7 +25,7 @@ export const bodyParser = (handlers, customMaxRequestSize) => async (req, res) =
 				const contentDisposition = part.headers["content-disposition"]
 				const nameMatch = contentDisposition.match(/name="([^"]+)"/)
 
-				if (nameMatch) {
+				if (nameMatch && !UNSAFE_KEYS.has(nameMatch[1])) {
 					const partName = nameMatch[1]
 					const contentType = part.headers["content-type"]
 					if (!data[partName]) {
@@ -84,8 +84,12 @@ const parseFormUrlEncoded = (body) => {
 	return data
 }
 
+// Keys that would reach Object.prototype: "__proto__[x]=1" must not set ({}).x
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"])
+
 const assignNestedProperty = (obj, key, value) => {
 	const keys = key.match(/[^[\]]+/g) // Split the key by [ and ] to get nested keys
+	if (!keys || keys.some((k) => UNSAFE_KEYS.has(k))) return
 	keys.reduce((acc, currentKey, index) => {
 		if (index === keys.length - 1) {
 			acc[currentKey] = value // Assign the value to the last key
