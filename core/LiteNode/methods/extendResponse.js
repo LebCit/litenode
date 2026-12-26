@@ -1,6 +1,7 @@
 import { STE } from "../../STE/ste.js"
 import { getContentType } from "../../utils/getContentType.js"
 import { readFileSync } from "node:fs"
+import { extname } from "node:path"
 import { extendResponseWithCookies } from "../../utils/cookieManager.js"
 
 export function extendResponse(nativeRes, viewsDir) {
@@ -25,7 +26,7 @@ export function extendResponse(nativeRes, viewsDir) {
     nativeRes.sendFile = (filePath) => {
         try {
             const fileContents = readFileSync(filePath)
-            const contentType = getContentType(filePath)
+            const contentType = getContentType(extname(filePath))
             nativeRes.setHeader("Content-Type", contentType)
             nativeRes.end(fileContents)
         } catch (err) {
