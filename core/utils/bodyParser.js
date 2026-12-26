@@ -1,7 +1,6 @@
 import { meros } from "./meros.js"
 
 export const bodyParser = (handlers, customMaxRequestSize) => async (req, res) => {
-	let body = ""
 	const contentType = req.headers["content-type"]
 	const maxRequestSize = customMaxRequestSize ? customMaxRequestSize * 1024 * 1024 : 1024 * 1024
 
@@ -44,33 +43,54 @@ export const bodyParser = (handlers, customMaxRequestSize) => async (req, res) =
 		req.body = data
 		await handlers[handlers.length - 1](req, res, data)
 	} else {
-		req.on("data", (chunk) => {
-			body += chunk.toString()
-			if (body.length > maxRequestSize) {
-				req.connection.destroy()
-			}
-		})
+		const body = await readBody(req, maxRequestSize)
+		if (body === TOO_LARGE) {
+			res.writeHead(413, { Connection: "close" })
+			return res.end("Request Entity Too Large")
+		}
+		if (body === ABORTED) return
 
-		req.on("end", async () => {
-			try {
-				let data
-				if (/^application\/json/.test(contentType)) {
-					data = JSON.parse(body)
-				} else if (/^application\/x-www-form-urlencoded/.test(contentType)) {
-					data = parseFormUrlEncoded(body)
-				} else {
-					res.writeHead(415)
-					return res.end("Unsupported Media Type")
-				}
-				req.body = data
-				await handlers[handlers.length - 1](req, res, data)
-			} catch (error) {
-				console.error("Error parsing data:", error)
-				res.writeHead(400)
-				res.end("Invalid data")
+		let data
+		try {
+			if (body === "") {
+				data = {} // No body, whatever the type: DELETE requests rarely have one
+			} else if (/^application\/json/.test(contentType)) {
+				data = JSON.parse(body)
+			} else if (/^application\/x-www-form-urlencoded/.test(contentType)) {
+				data = parseFormUrlEncoded(body)
+			} else {
+				res.writeHead(415)
+				return res.end("Unsupported Media Type")
 			}
-		})
+		} catch (error) {
+			console.error("Error parsing data:", error)
+			res.writeHead(400)
+			return res.end("Invalid data")
+		}
+
+		req.body = data
+		// Outside of the try block: an error of the handler is not a parsing error, it goes to onError()
+		await handlers[handlers.length - 1](req, res, data)
 	}
+}
+
+const TOO_LARGE = Symbol("too large")
+const ABORTED = Symbol("aborted")
+
+const readBody = async (req, maxSize) => {
+	const chunks = []
+	let size = 0
+	try {
+		// Keep the connection open when stopping early: the client still has to receive the 413
+		for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+			size += chunk.length
+			if (size > maxSize) return TOO_LARGE
+			chunks.push(chunk)
+		}
+	} catch {
+		return ABORTED // The client closed the connection
+	}
+	return Buffer.concat(chunks).toString()
 }
 
 const parseFormUrlEncoded = (body) => {

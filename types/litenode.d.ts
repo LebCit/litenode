@@ -179,9 +179,10 @@ declare module "litenode" {
          *   res.status(404).txt("Not Found");
          * });
          *
+         * @returns The LiteNode instance for method chaining.
          * @see {@link https://litenode.pages.dev/docs/error-handling/#notfound|NotFound Documentation}
          */
-        notFound(handler: RouteHandler): void
+        notFound(handler: RouteHandler): this
 
         /**
          * Sets a handler for error responses.
@@ -192,9 +193,10 @@ declare module "litenode" {
          *   res.status(500).json({ error: err.message });
          * });
          *
+         * @returns The LiteNode instance for method chaining.
          * @see {@link https://litenode.pages.dev/docs/error-handling/#onerror|OnError Documentation}
          */
-        onError(handler: RouteHandler): void
+        onError(handler: RouteHandler): this
 
         /**
          * Registers a GET route handler.
@@ -359,9 +361,10 @@ declare module "litenode" {
          * @example
          * app.merge(otherRouter, middleware1, middleware2);
          *
+         * @returns The LiteNode instance for method chaining.
          * @see {@link https://litenode.pages.dev/docs/merge-and-nest/#merge|Merge Documentation}
          */
-        merge(routerToMerge: LiteNode, ...middlewares: RouteHandler[]): void
+        merge(routerToMerge: LiteNode, ...middlewares: RouteHandler[]): this
 
         /**
          * Nests another LiteNode router under a specified prefix.

@@ -1,4 +1,4 @@
-import { readdirSync, statSync, readFileSync, watch } from "node:fs"
+import { existsSync, readdirSync, statSync, readFileSync, watch } from "node:fs"
 import { extname, join, sep } from "node:path"
 import { getContentType } from "../utils/getContentType.js"
 
@@ -50,7 +50,9 @@ export class StaticAssetLoader {
                     if (!filename) return
 
                     const filePath = join(this.directory, filename)
-                    const fullPath = join(process.cwd(), filePath) // Add this line
+
+                    // Created, changed, replaced or deleted: read it again next time
+                    this.fileCache.delete(join(process.cwd(), filePath))
 
                     if (eventType === "rename") {
                         try {
@@ -67,16 +69,6 @@ export class StaticAssetLoader {
                             if (index > -1) {
                                 this.watchedFiles.splice(index, 1)
                             }
-
-                            // Clear from cache if it exists
-                            if (this.fileCache.has(filePath)) {
-                                this.fileCache.delete(filePath)
-                            }
-                        }
-                    } else if (eventType === "change") {
-                        // Clear cache on file change to ensure fresh content
-                        if (this.fileCache.has(fullPath)) {
-                            this.fileCache.delete(fullPath)
                         }
                     }
                 }
@@ -147,6 +139,11 @@ export class StaticAssetLoader {
                     res.end("Not Found")
                 }
             } catch (err) {
+                // The file was deleted after its route was added
+                if (err.code === "ENOENT" && !res.headersSent) {
+                    res.writeHead(404)
+                    return res.end("Not Found")
+                }
                 console.error(`[StaticAssetLoader] Error serving file ${fullPath}: ${err.message}`)
                 if (!res.headersSent) {
                     res.writeHead(500)
@@ -170,6 +167,14 @@ export class StaticAssetLoader {
             return
         }
 
+        if (!existsSync(this.directory)) {
+            console.warn(
+                `[StaticAssetLoader] Error while reading static directory: "${this.directory}" directory doesn't exist!`
+            )
+            console.warn("[StaticAssetLoader] LiteNode will continue running without serving static assets.")
+            return
+        }
+
         try {
             const staticAssets = this.getFiles(this.directory, 10) // Allowed depth for directory traversal is 10
 
@@ -179,10 +184,7 @@ export class StaticAssetLoader {
 
             this.watchDirectory(router)
         } catch (error) {
-            console.warn(
-                `[StaticAssetLoader] Error while reading static directory: "${this.directory}" directory doesn't exist!`
-            )
-            console.warn("[StaticAssetLoader] LiteNode will continue running without serving static assets.")
+            console.error(`[StaticAssetLoader] Error while reading static directory "${this.directory}":`, error)
         }
     }
 }

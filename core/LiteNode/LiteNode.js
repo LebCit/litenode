@@ -12,6 +12,7 @@ import { printNode } from "./methods/printNode.js"
 import { addRoute } from "./methods/addRoute.js"
 import { handleRequest } from "./methods/handleRequest.js"
 import { mergeNodes } from "./methods/mergeNodes.js"
+import { hasRoute } from "./methods/hasRoute.js"
 
 // Internal Markdown handler
 import { MarkdownHandler } from "./methods/markdownHandler.js"
@@ -89,11 +90,13 @@ export class LiteNode {
     notFound(handler) {
         // Set custom handler for 404 Not Found errors
         this.#notFoundHandler = handler
+        return this
     }
 
     onError(handler) {
         // Set custom handler for general errors
         this.#errorHandler = handler
+        return this
     }
 
     get(routePath, ...handlers) {
@@ -157,6 +160,7 @@ export class LiteNode {
     merge(routerToMerge, ...middlewares) {
         // Merge another router into this one
         mergeNodes(this.#rootNode, routerToMerge.#rootNode, middlewares)
+        return this
     }
 
     #generateNestedRoutes(node, prefix, newRouter, segments = []) {
@@ -184,6 +188,16 @@ export class LiteNode {
     #nestNodes(currentNode, nodeToNest, prefix, middlewares = []) {
         const newRouter = new LiteNode("__NO_STATIC_DIR__")
         this.#generateNestedRoutes(nodeToNest, prefix, newRouter)
+
+        // The "/" route of the nested router answers at the prefix too: /users/ and /users.
+        // A route the application already has there is kept
+        const indexNode = nodeToNest.children[""]
+        if (indexNode && prefix && !prefix.endsWith("/")) {
+            for (const [method, handlers] of Object.entries(indexNode.handler)) {
+                if (!hasRoute(currentNode, method, prefix)) newRouter.#addRoute(method, prefix, ...handlers)
+            }
+        }
+
         mergeNodes(currentNode, newRouter.#rootNode, middlewares)
     }
 

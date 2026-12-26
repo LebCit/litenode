@@ -201,8 +201,9 @@ export const builtInFilters = {
 
             HH: String(hours).padStart(2, "0"),
             H: String(hours),
-            hh: String(hours).padStart(2, "0"),
-            h: String(hours),
+            // With AM/PM in the format, h and hh are the 12-hour clock
+            hh: String(/a/i.test(format) ? hours % 12 || 12 : hours).padStart(2, "0"),
+            h: String(/a/i.test(format) ? hours % 12 || 12 : hours),
 
             mm: String(minutes).padStart(2, "0"),
             m: String(minutes),
@@ -216,9 +217,9 @@ export const builtInFilters = {
             Z: timezoneOffset,
         }
 
-        // Use regex to match all supported tokens
+        // Match all supported tokens, the longest first (MMM before MM)
         return format.replace(
-            /YYYY|yyyy|YY|yy|MMMM|mmmm|mmm|MM|M|DD|D|dd|d|dddd|ddd|HH|H|hh|h|mm|m|ss|s|A|a|Z/g,
+            /YYYY|yyyy|YY|yy|MMMM|mmmm|MMM|mmm|MM|mm|M|m|dddd|ddd|DD|dd|D|d|HH|hh|H|h|ss|s|A|a|Z/g,
             (match) => replacements[match] ?? match
         )
     },
@@ -420,20 +421,24 @@ export const builtInFilters = {
         return String(value).toLowerCase()
     },
 
-    numberFormat: (value, decimals = 0) => {
+    numberFormat: (value, decimals = 1) => {
         const number = Number(value)
         if (isNaN(number)) {
             throw new Error("numberFormat filter expects a number")
         }
         const suffixes = ["", "K", "M", "B", "T"]
-        const suffixNum = Math.floor(("" + parseInt(number)).length / 3)
-        let shortValue = parseFloat(
-            (suffixNum !== 0 ? number / Math.pow(1000, suffixNum) : number).toPrecision(decimals + 1)
-        )
-        if (shortValue % 1 !== 0) {
-            shortValue = shortValue.toFixed(decimals)
+        const last = suffixes.length - 1
+        const round = (n) => Number(n.toFixed(decimals))
+
+        let short = number
+        let index = 0
+        // Compare the rounded value: 999999 is 1M, not 1000K
+        while (Math.abs(round(short)) >= 1000 && index < last) {
+            short /= 1000
+            index++
         }
-        return shortValue + suffixes[suffixNum]
+        const rounded = round(short)
+        return (rounded % 1 === 0 ? String(rounded) : rounded.toFixed(decimals)) + suffixes[index]
     },
 
     preserveSpaces: (value) => {

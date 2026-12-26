@@ -47,12 +47,21 @@ export async function handleRequest(
 	} catch (error) {
 		console.error("Internal Server Error:", error)
 
-		if (errorHandler) {
-			await errorHandler(error, nativeReq, nativeRes)
-			return
-		} else {
+		if (errorHandler && !nativeRes.headersSent) {
+			try {
+				await errorHandler(error, nativeReq, nativeRes)
+				return
+			} catch (handlerError) {
+				console.error("Error in the onError() handler:", handlerError)
+			}
+		}
+
+		if (!nativeRes.headersSent) {
 			nativeRes.writeHead(500)
 			nativeRes.end("Internal Server Error")
+		} else if (!nativeRes.writableEnded) {
+			// Half a response was sent: close the connection, so the client knows it is incomplete
+			nativeRes.destroy()
 		}
 	}
 }
