@@ -3,6 +3,7 @@ import { RouteNode } from "../RouteNode.js"
 export function mergeNodes(currentNode, nodeToMerge, middlewares = []) {
 	for (const [method, handlers] of Object.entries(nodeToMerge.handler)) {
 		currentNode.handler[method] = [...middlewares, ...handlers]
+		currentNode.captureNames[method] = nodeToMerge.captureNames[method]
 	}
 
 	for (const [pathSegment, subNode] of Object.entries(nodeToMerge.children)) {
@@ -12,11 +13,12 @@ export function mergeNodes(currentNode, nodeToMerge, middlewares = []) {
 		mergeNodes(currentNode.children[pathSegment], subNode, middlewares)
 	}
 
-	if (nodeToMerge.param) {
-		if (!currentNode.param) {
-			currentNode.param = new RouteNode()
-			currentNode.param.paramName = nodeToMerge.param.paramName
+	for (const kind of ["param", "wildcard", "catchAll"]) {
+		if (!nodeToMerge[kind]) continue
+		if (!currentNode[kind]) {
+			currentNode[kind] = new RouteNode()
+			currentNode[kind].paramName = nodeToMerge[kind].paramName
 		}
-		mergeNodes(currentNode.param, nodeToMerge.param, middlewares)
+		mergeNodes(currentNode[kind], nodeToMerge[kind], middlewares)
 	}
 }

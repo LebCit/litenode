@@ -1,51 +1,52 @@
+/**
+ * Find the handlers of a request.
+ * Each path segment is tried as a static segment, then as a parameter, then as
+ * "*", then the rest of the path as "**". A branch that does not end on a handler for this HTTP method is
+ * given up, and the next one is tried from the same segment.
+ */
 export function findRouteHandler(routeNode, httpMethod, routePath) {
-    let currentNode = routeNode
-    let extractedParams = Object.create(null)
-    let pathStart = 1
-    const pathLength = routePath.length
+    return search(routeNode, httpMethod, routePath, 1, [])
+}
 
-    for (let pathEnd = 1; pathEnd <= pathLength; ++pathEnd) {
-        if (pathEnd === pathLength || routePath[pathEnd] === "/") {
-            const pathSegment = routePath.substring(pathStart, pathEnd)
-            let nextNode = currentNode.children[pathSegment]
+/**
+ * @param {number} start Index in routePath of the segment to match on this node
+ * @param {string[]} captured Values captured on the branch being tried
+ */
+function search(node, httpMethod, routePath, start, captured) {
+    // Every segment is matched
+    if (start > routePath.length) return result(node, httpMethod, captured)
 
-            // If we don't find an exact match for this segment,
-            // check for parameter nodes and wildcard nodes
-            if (!nextNode) {
-                // Check for parameter node
-                if (currentNode.param) {
-                    nextNode = currentNode.param
-                    extractedParams[currentNode.param.paramName] = pathSegment
-                }
-                // Check for wildcard node if no parameter node matches
-                else if (currentNode.wildcard) {
-                    nextNode = currentNode.wildcard
+    const slash = routePath.indexOf("/", start)
+    const end = slash === -1 ? routePath.length : slash
+    const segment = routePath.substring(start, end)
 
-                    // Handle wildcard based on its type
-                    if (nextNode.paramName === "*") {
-                        // For regular wildcard, just capture the current segment
-                        extractedParams["*"] = pathSegment
-                    } else if (nextNode.paramName === "**") {
-                        // For ** (catch-all wildcard), capture the entire remaining path
-                        // The -1 is to remove the leading slash
-                        extractedParams["**"] = routePath.substring(pathStart - 1)
-                        currentNode = nextNode
-                        break // Exit the loop as we've matched everything
-                    }
-                }
-            }
-
-            // If we still don't have a next node, return null (no match)
-            if (!nextNode) return null
-
-            currentNode = nextNode
-            pathStart = pathEnd + 1
-        }
+    // Try a branch that captures a value: forget the value if the branch fails
+    const capture = (nextNode) => {
+        captured.push(segment)
+        const found = search(nextNode, httpMethod, routePath, end + 1, captured)
+        if (!found) captured.pop()
+        return found
     }
 
-    // Check if the current node has a handler for this HTTP method
-    if (!currentNode.handler[httpMethod]) return null
+    const child = node.children[segment]
+    let found = child ? search(child, httpMethod, routePath, end + 1, captured) : null
 
-    // If we found a matching handler, return it along with any extracted parameters
-    return { requestHandlers: currentNode.handler[httpMethod], extractedParams }
+    if (!found && node.param) found = capture(node.param)
+
+    if (!found && node.wildcard) found = capture(node.wildcard)
+
+    // "**" takes the rest of the path, with its leading slash
+    if (!found && node.catchAll)
+        found = result(node.catchAll, httpMethod, [...captured, routePath.substring(start - 1)])
+
+    return found
+}
+
+function result(node, httpMethod, captured) {
+    const requestHandlers = node.handler[httpMethod]
+    if (!requestHandlers) return null
+
+    const extractedParams = Object.create(null)
+    node.captureNames[httpMethod].forEach((name, i) => (extractedParams[name] = captured[i]))
+    return { requestHandlers, extractedParams }
 }

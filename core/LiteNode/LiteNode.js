@@ -159,18 +159,25 @@ export class LiteNode {
         mergeNodes(this.#rootNode, routerToMerge.#rootNode, middlewares)
     }
 
-    #generateNestedRoutes(node, prefix, newRouter) {
-        // Recursively generate nested routes
+    #generateNestedRoutes(node, prefix, newRouter, segments = []) {
+        // Recursively generate nested routes. A captured segment is null in segments:
+        // its name belongs to the route, not to the node
         for (const [method, handlers] of Object.entries(node.handler)) {
-            newRouter.#addRoute(method, prefix, ...handlers)
+            const names = node.captureNames[method].values()
+            const captured = () => {
+                const name = names.next().value
+                return name === "*" || name === "**" ? name : `:${name}`
+            }
+            const path = segments.map((segment) => `/${segment ?? captured()}`).join("")
+            newRouter.#addRoute(method, prefix + path, ...handlers)
         }
 
         for (const [pathSegment, subNode] of Object.entries(node.children)) {
-            this.#generateNestedRoutes(subNode, `${prefix}/${pathSegment}`, newRouter)
+            this.#generateNestedRoutes(subNode, prefix, newRouter, [...segments, pathSegment])
         }
 
-        if (node.param) {
-            this.#generateNestedRoutes(node.param, `${prefix}/:${node.param.paramName}`, newRouter)
+        for (const capture of [node.param, node.wildcard, node.catchAll]) {
+            if (capture) this.#generateNestedRoutes(capture, prefix, newRouter, [...segments, null])
         }
     }
 

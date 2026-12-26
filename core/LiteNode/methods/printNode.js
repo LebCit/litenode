@@ -5,7 +5,7 @@ export function printNode(node, prefix, level = 0, prefixSymbol = "") {
 
     // Add markers for optional params and wildcards
     const isOptional = node.isOptional ? " (optional)" : ""
-    const isWildcard = node.paramName === "*" ? " (wildcard)" : ""
+    const isWildcard = node.paramName === "*" ? " (wildcard)" : node.paramName === "**" ? " (catch-all)" : ""
 
     // Print route handler information
     for (const [method, handlers] of Object.entries(node.handler)) {
@@ -34,5 +34,10 @@ export function printNode(node, prefix, level = 0, prefixSymbol = "") {
     // Print wildcard node
     if (node.wildcard) {
         printNode(node.wildcard, `*`, level + 1, "├─")
+    }
+
+    // Print catch-all node
+    if (node.catchAll) {
+        printNode(node.catchAll, `**`, level + 1, "├─")
     }
 }
