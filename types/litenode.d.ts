@@ -217,7 +217,7 @@ declare module "litenode" {
          *
          * @param routePath - The path for the route.
          * @param handlers - The handler functions for the route.
-         * @param customMaxRequestSize - (Optional) Maximum request size in bytes. If not provided, defaults to 1MB.
+         * @param customMaxRequestSize - (Optional) Maximum request size in MB. If not provided, defaults to 1MB.
          * @example
          * app.post("/submit", async (req, res) => {
          *   res.status(200).json({ success: true });
