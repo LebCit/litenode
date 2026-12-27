@@ -1,4 +1,4 @@
-import { meros } from "./meros.js"
+import { parseMultipart } from "./multipart.js"
 
 export const bodyParser = (handlers, customMaxRequestSize) => async (req, res) => {
 	const contentType = req.headers["content-type"]
@@ -9,69 +9,36 @@ export const bodyParser = (handlers, customMaxRequestSize) => async (req, res) =
 		return res.end("Request Entity Too Large")
 	}
 
-	if (/^multipart\/form-data/.test(contentType)) {
-		function getFileName(headers) {
-			const contentDisposition = headers["content-disposition"]
-			const fileNameMatch = /filename="([^"]+)"/.exec(contentDisposition)
-			return fileNameMatch ? fileNameMatch[1] : null
-		}
-
-		const chunks = await meros(req, { multiple: true })
-		const data = {}
-
-		for await (const parts of chunks) {
-			for (const part of parts) {
-				const contentDisposition = part.headers["content-disposition"]
-				const nameMatch = contentDisposition.match(/name="([^"]+)"/)
-
-				if (nameMatch && !UNSAFE_KEYS.has(nameMatch[1])) {
-					const partName = nameMatch[1]
-					const contentType = part.headers["content-type"]
-					if (!data[partName]) {
-						data[partName] = []
-					}
-					data[partName].push({
-						headers: part.headers,
-						body: part.body,
-						filename: getFileName(part.headers),
-						contentType: contentType,
-					})
-				}
-			}
-		}
-
-		req.body = data
-		await handlers[handlers.length - 1](req, res, data)
-	} else {
-		const body = await readBody(req, maxRequestSize)
-		if (body === TOO_LARGE) {
-			res.writeHead(413, { Connection: "close" })
-			return res.end("Request Entity Too Large")
-		}
-		if (body === ABORTED) return
-
-		let data
-		try {
-			if (body === "") {
-				data = {} // No body, whatever the type: DELETE requests rarely have one
-			} else if (/^application\/json/.test(contentType)) {
-				data = JSON.parse(body)
-			} else if (/^application\/x-www-form-urlencoded/.test(contentType)) {
-				data = parseFormUrlEncoded(body)
-			} else {
-				res.writeHead(415)
-				return res.end("Unsupported Media Type")
-			}
-		} catch (error) {
-			console.error("Error parsing data:", error)
-			res.writeHead(400)
-			return res.end("Invalid data")
-		}
-
-		req.body = data
-		// Outside of the try block: an error of the handler is not a parsing error, it goes to onError()
-		await handlers[handlers.length - 1](req, res, data)
+	const body = await readBody(req, maxRequestSize)
+	if (body === TOO_LARGE) {
+		res.writeHead(413, { Connection: "close" })
+		return res.end("Request Entity Too Large")
 	}
+	if (body === ABORTED) return
+
+	let data
+	try {
+		if (body.length === 0) {
+			data = {} // No body, whatever the type: DELETE requests rarely have one
+		} else if (/^multipart\/form-data/.test(contentType)) {
+			data = groupByName(parseMultipart(body, contentType))
+		} else if (/^application\/json/.test(contentType)) {
+			data = JSON.parse(body.toString())
+		} else if (/^application\/x-www-form-urlencoded/.test(contentType)) {
+			data = parseFormUrlEncoded(body.toString())
+		} else {
+			res.writeHead(415)
+			return res.end("Unsupported Media Type")
+		}
+	} catch (error) {
+		console.error("Error parsing data:", error)
+		res.writeHead(400)
+		return res.end("Invalid data")
+	}
+
+	req.body = data
+	// Outside of the try block: an error of the handler is not a parsing error, it goes to onError()
+	await handlers[handlers.length - 1](req, res, data)
 }
 
 const TOO_LARGE = Symbol("too large")
@@ -90,7 +57,7 @@ const readBody = async (req, maxSize) => {
 	} catch {
 		return ABORTED // The client closed the connection
 	}
-	return Buffer.concat(chunks).toString()
+	return Buffer.concat(chunks)
 }
 
 const parseFormUrlEncoded = (body) => {
@@ -106,6 +73,17 @@ const parseFormUrlEncoded = (body) => {
 
 // Keys that would reach Object.prototype: "__proto__[x]=1" must not set ({}).x
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"])
+
+/** Every field is an array: { avatar: [{ headers, body, filename, contentType }] } */
+const groupByName = (parts) => {
+	const data = {}
+	for (const { name, ...part } of parts) {
+		if (!name || UNSAFE_KEYS.has(name)) continue
+		if (!Object.hasOwn(data, name)) data[name] = [] // A field can be called "toString"
+		data[name].push(part)
+	}
+	return data
+}
 
 const assignNestedProperty = (obj, key, value) => {
 	const keys = key.match(/[^[\]]+/g) // Split the key by [ and ] to get nested keys
