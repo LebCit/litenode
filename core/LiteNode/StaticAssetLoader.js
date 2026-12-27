@@ -72,7 +72,10 @@ export class StaticAssetLoader {
                         }
                     }
                 }
-            )
+            ).on("error", (error) => {
+                // A folder deleted while it was being scanned: without a listener, Node stops the process
+                console.warn(`[StaticAssetLoader] Error while watching "${this.directory}": ${error.message}`)
+            })
         } catch (error) {
             console.error(`[StaticAssetLoader] Error setting up directory watch:`, error)
         }
